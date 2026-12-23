@@ -14,6 +14,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -35,11 +36,11 @@ public final class BlackHole {
 	private static final double RING_SIZE = 56.0;
 	private static final double DISK_INNER = 8.0;
 	private static final double DISK_OUTER = 24.0;
-	private static final double VIEW = 200.0;          // far away, the hole is drawn at this distance (fake, scaled)
-	private static final double PULL = 3.2;            // stronger than before
+	private static final double VIEW = 200.0;          // far away, the hole is drawn at this distance (scaled)
+	private static final double PULL = 3.2;
 	private static final int FALL_TICKS = 200;         // 10 s from far away
 	private static final int SPAWN_TICKS = 800;        // blocks keep being sucked for 40 s
-	private static final double SUCK_RADIUS = 40.0;    // blocks are taken from this area around the hole
+	private static final double SUCK_RADIUS = 40.0;
 	private static final int BLOCKS_EVERY = 1;
 	private static final double CRATER_MAX = 80.0;
 	private static final double CRATER_DEPTH = 12.0;
@@ -50,7 +51,10 @@ public final class BlackHole {
 		double x, y, z, vx, vy, vz;
 		final BlockState state;
 		Piece(double x, double y, double z, BlockState state) {
-			this.x = x; this.y = y; this.z = z; this.state = state;
+			this.x = x;
+			this.y = y;
+			this.z = z;
+			this.state = state;
 		}
 	}
 
@@ -101,16 +105,17 @@ public final class BlackHole {
 		h.ring.setTransformation(new Transformation(new Vector3f(0, 0, 0), new Quaternionf(),
 				new Vector3f((float) RING_SIZE, (float) RING_SIZE, 1f), new Quaternionf()));
 		level.addFreshEntity(h.ring);
-		updateVisual(h, start);
 		h.displays.add(h.ring);
+
+		updateVisual(h, start);
 
 		ACTIVE.add(h);
 		level.playSound(null, start.x, start.y, start.z, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 4.0f, 0.4f);
 	}
 
 	// Keeps the hole visible at a distance: if it is farther than VIEW, it is drawn at VIEW,
-	// scaled down by the same ratio, so it looks the same size it would be from far away.
-	// As it gets closer the scale goes back to 1, so it turns into the real hole.
+	// scaled down by the same ratio, so it looks the same size it would from far away.
+	// As it gets closer the scale goes back to 1, so it becomes the real hole.
 	private static void updateVisual(Hole h, Vec3 real) {
 		Vec3 eye = h.player.getEyePosition();
 		Vec3 v = real.subtract(eye);
@@ -162,7 +167,9 @@ public final class BlackHole {
 			}
 
 			int sinceImpact = h.age - h.impactAge;
-			updateVisual(h, h.center);
+			if (!h.displaysGone) {
+				updateVisual(h, h.center);
+			}
 			growCrater(h);
 
 			if (sinceImpact < SPAWN_TICKS) {
@@ -251,6 +258,15 @@ public final class BlackHole {
 				}
 			}
 		}
+
+		if (next >= CRATER_MAX) {
+			int Rf = (int) Math.ceil(CRATER_MAX);
+			for (int chx = (cx - Rf) >> 4; chx <= (cx + Rf) >> 4; chx++) {
+				for (int chz = (cz - Rf) >> 4; chz <= (cz + Rf) >> 4; chz++) {
+					h.level.setChunkForced(chx, chz, false);
+				}
+			}
+		}
 	}
 
 	// Takes real ground blocks near the hole as flying pieces, so you see them get sucked in
@@ -267,6 +283,7 @@ public final class BlackHole {
 			if (s.isAir() || s.getDestroySpeed(h.level, p) < 0) continue;
 			h.pieces.add(new Piece(x + 0.5, y + 0.5, z + 0.5, s));
 		}
+
 		// Pieces from above, too
 		for (int i = 0; i < BLOCKS_EVERY; i++) {
 			double ang = r.nextDouble() * Math.PI * 2.0;
@@ -278,7 +295,7 @@ public final class BlackHole {
 		}
 	}
 
-	// Disk and sucking: every piece is pulled toward the center, faster as it gets closer
+	// Disk: a spinning ring of particles around the hole
 	private static void disk(Hole h) {
 		RandomSource r = h.random;
 		for (int i = 0; i < 40; i++) {
@@ -294,6 +311,7 @@ public final class BlackHole {
 		}
 	}
 
+	// Each piece is pulled toward the center, faster as it gets closer
 	private static void pullPieces(Hole h) {
 		Iterator<Piece> it = h.pieces.iterator();
 		while (it.hasNext()) {
@@ -303,7 +321,7 @@ public final class BlackHole {
 			double dz = h.center.z - p.z;
 			double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
-			// Inside the event horizon: the piece is gone (pure black inside)
+			// Inside the event horizon: the piece is gone
 			if (dist < CORE_RADIUS + 1.0) {
 				h.level.sendParticles(ParticleTypes.EXPLOSION, p.x, p.y, p.z, 1, 0, 0, 0, 0);
 				it.remove();
