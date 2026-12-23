@@ -1,0 +1,20 @@
+{
+	"schemaVersion": 1,
+	"id": "blackhole",
+	"version": "${version}",
+	"name": "Black Hole",
+	"description": "A remote that opens a black hole with an accretion disk and pulls debris in.",
+	"authors": ["You"],
+	"license": "CC0-1.0",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["com.example.ExampleMod"],
+		"client": ["com.example.client.ExampleModClient"]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
